@@ -35,7 +35,9 @@ Someone left only crumbs.
 			t.Fatal(err)
 		}
 
-		want := id + " [current] springfield.txt:2-3: Find the donut thief\n"
+		want := fmt.Sprintf(`springfield.txt:2-3  [current]  %s
+  Find the donut thief
+`, id)
 		if got != want {
 			t.Fatalf("list output = %q, want %q", got, want)
 		}
@@ -66,7 +68,9 @@ R2 whistles.
 			t.Fatal(err)
 		}
 
-		want := id + " [stale] dagobah.txt:2-3: Keep Yoda's advice\n"
+		want := fmt.Sprintf(`dagobah.txt:2-3  [stale]  %s
+  Keep Yoda's advice
+`, id)
 		if got != want {
 			t.Fatalf("list output = %q, want %q", got, want)
 		}
@@ -96,7 +100,9 @@ Ford checks the time.
 			t.Fatal(err)
 		}
 
-		want := id + " [stale] guide.txt:3-4: Keep the friendly lettering\n"
+		want := fmt.Sprintf(`guide.txt:3-4  [stale]  %s
+  Keep the friendly lettering
+`, id)
 		if got != want {
 			t.Fatalf("list output = %q, want %q", got, want)
 		}
@@ -129,7 +135,9 @@ The pool is perfectly still.
 			t.Fatal(err)
 		}
 
-		want := id + " [stale] moria.txt:3-4: Check the translation\n"
+		want := fmt.Sprintf(`moria.txt:3-4  [stale]  %s
+  Check the translation
+`, id)
 		if got != want {
 			t.Fatalf("list output = %q, want %q", got, want)
 		}
@@ -166,7 +174,9 @@ In the ready room, a fresh Earl Grey awaits.
 			t.Fatal(err)
 		}
 
-		want := id + " [current] enterprise.txt:3-4: Keep the captain's order\n"
+		want := fmt.Sprintf(`enterprise.txt:3-4  [current]  %s
+  Keep the captain's order
+`, id)
 		if got != want {
 			t.Fatalf("list output = %q, want %q", got, want)
 		}
@@ -195,11 +205,53 @@ Two trails of fire remain.
 			t.Fatal(err)
 		}
 
-		want := id + " [stale] delorean.txt:2-3: Track the disappearing car\n"
+		want := fmt.Sprintf(`delorean.txt:2-3  [stale]  %s
+  Track the disappearing car
+`, id)
 		if got != want {
 			t.Fatalf("list output = %q, want %q", got, want)
 		}
 	})
+}
+
+func TestShow(t *testing.T) {
+	bin := buildCLI(t)
+	dir := t.TempDir()
+	runCLI := newCLIRunner(bin, dir)
+	source := filepath.Join(dir, "muppet-show.txt")
+	writeSource(t, source, `The curtain rises.
+Kermit checks the cue cards.
+The show must go on.
+Fozzie takes the stage.
+Statler sighs.
+Waldorf checks his watch.
+`)
+	output, err := runCLI("-f", "review.json", "add", "muppet-show.txt:3-4", "Keep the entrance")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strings.TrimSpace(output)
+	writeSource(t, source, "A stagehand calls for a reset.\n")
+
+	got, err := runCLI("-f", "review.json", "show", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := fmt.Sprintf(`muppet-show.txt:3-4  [stale]  %s
+  Keep the entrance
+
+Saved snapshot
+  1   The curtain rises.
+  2   Kermit checks the cue cards.
+  3 > The show must go on.
+  4 > Fozzie takes the stage.
+  5   Statler sighs.
+  6   Waldorf checks his watch.
+`, id)
+	if got != want {
+		t.Fatalf("show output = %q, want %q", got, want)
+	}
 }
 
 func buildCLI(t *testing.T) string {

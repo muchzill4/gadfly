@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 func main() {
@@ -27,13 +28,29 @@ func main() {
 Pin notes to lines of code without editing source files.
 
 Usage:
-  gadfly [--file PATH] add FILE:LINE[-END] COMMENT
-  gadfly [--file PATH] list
-  gadfly [--file PATH] drop ID
+  gadfly [--file PATH] add FILE:LINE[-END] COMMENT  Save a note and print its ID
+  gadfly [--file PATH] list                       Show notes without changing the store
+  gadfly [--file PATH] show ID                    Show a note and its saved snapshot
+  gadfly [--file PATH] drop ID                    Remove a note by ID
 
-The default is gadfly.json in the current directory. Use --file PATH or
--f PATH to override it. Source paths are relative to the current directory,
-even with --file. Line numbers are inclusive and start at 1.
+Options:
+  --file PATH, -f PATH  Use a different store (default: gadfly.json)
+  --help, -h           Show this help
+
+Source paths are relative to the current directory, even when the notes file
+is elsewhere. Line numbers start at 1 and ranges are inclusive. Omit the end
+for a single line.
+
+Note status:
+  [current]  The saved lines and up to two context lines on each side match.
+  [stale]    The saved lines or context differ or can't be read at the
+             original location. Gadfly does not move notes.
+
+Example:
+  gadfly -f review.json add 'src/cache.go:42-45' 'This early return skips cleanup.'
+  gadfly -f review.json list
+  gadfly -f review.json show ID  # Use the full ID from add or list
+  gadfly -f review.json drop ID
 `)
 	}
 	flag.Parse()
@@ -57,9 +74,9 @@ func run(storePath string, args []string) error {
 		if len(args) != 1 {
 			return errors.New("list takes no arguments")
 		}
-	case "drop":
+	case "show", "drop":
 		if len(args) != 2 {
-			return errors.New("drop requires an ID")
+			return fmt.Errorf("%s requires an ID", command)
 		}
 	default:
 		return fmt.Errorf("unknown command %q (see --help)", command)
@@ -99,17 +116,65 @@ func run(storePath string, args []string) error {
 		_, err = fmt.Println(n.ID)
 		return err
 	}
-	for _, n := range data.Notes {
-		status := "stale"
-		if n.matches(root) {
-			status = "current"
+	if command == "show" {
+		for _, n := range data.Notes {
+			if n.ID != args[1] {
+				continue
+			}
+			if err := printNote(root, n); err != nil {
+				return err
+			}
+			return printSnapshot(n)
 		}
-		span := strconv.Itoa(n.Start)
-		if n.Start != n.End {
-			span += "-" + strconv.Itoa(n.End)
+		return fmt.Errorf("unknown note ID: %s", args[1])
+	}
+	for i, n := range data.Notes {
+		if i > 0 {
+			if _, err := fmt.Println(); err != nil {
+				return err
+			}
 		}
-		if _, err := fmt.Printf("%s [%s] %s:%s: %s\n", n.ID, status, n.File, span, n.Comment); err != nil {
+		if err := printNote(root, n); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+func printNote(root string, n note) error {
+	status := "stale"
+	if n.matches(root) {
+		status = "current"
+	}
+	span := strconv.Itoa(n.Start)
+	if n.Start != n.End {
+		span += "-" + strconv.Itoa(n.End)
+	}
+	comment := strings.ReplaceAll(n.Comment, "\n", "\n  ")
+	_, err := fmt.Printf("%s:%s  [%s]  %s\n  %s\n", n.File, span, status, n.ID, comment)
+	return err
+}
+
+func printSnapshot(n note) error {
+	if _, err := fmt.Print("\nSaved snapshot\n"); err != nil {
+		return err
+	}
+	saved := n.Snapshot
+	line := n.Start - len(saved.Before)
+	width := len(strconv.Itoa(n.End + len(saved.After)))
+	for _, section := range []struct {
+		lines  []string
+		marker rune
+	}{
+		{saved.Before, ' '},
+		{saved.Selected, '>'},
+		{saved.After, ' '},
+	} {
+		for _, text := range section.lines {
+			if _, err := fmt.Printf("  %*d %c %s\n", width, line, section.marker, text); err != nil {
+				return err
+			}
+			line++
 		}
 	}
 	return nil
