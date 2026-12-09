@@ -53,6 +53,10 @@ Example:
   gadfly -f review.json drop ID
 `)
 	}
+	if len(os.Args) == 1 {
+		flag.Usage()
+		return
+	}
 	flag.Parse()
 	if err := run(storePath, flag.Args()); err != nil {
 		fmt.Fprintln(os.Stderr, "gadfly:", err)
