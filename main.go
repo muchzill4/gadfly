@@ -87,7 +87,16 @@ func run(storePath string, args []string) error {
 	}
 
 	data, err := loadStore(storePath)
-	if err != nil {
+	if errors.Is(err, errStoreMissing) {
+		switch command {
+		case "add":
+			data = store{Format: storeFormat, Notes: []note{}}
+		case "show", "drop":
+			return fmt.Errorf("unknown note ID: %s", args[1])
+		default:
+			return err
+		}
+	} else if err != nil {
 		return err
 	}
 	if command == "drop" {

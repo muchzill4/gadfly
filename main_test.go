@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -12,6 +13,55 @@ import (
 
 func TestList(t *testing.T) {
 	bin := buildCLI(t)
+
+	t.Run("signals a missing store without creating one", func(t *testing.T) {
+		dir := t.TempDir()
+		runCLI := newCLIRunner(bin, dir)
+
+		got, err := runCLI("list")
+
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+			t.Fatalf("list with no store: output %q, error %v; want exit 1", got, err)
+		}
+		want := "gadfly: notes file not found: gadfly.json\n"
+		if got != want {
+			t.Fatalf("list output = %q, want %q", got, want)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "gadfly.json")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("stat after list = %v, want no store file", err)
+		}
+	})
+
+	t.Run("fails for a malformed store", func(t *testing.T) {
+		dir := t.TempDir()
+		runCLI := newCLIRunner(bin, dir)
+		writeSource(t, filepath.Join(dir, "gadfly.json"), "{")
+
+		got, err := runCLI("list")
+
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+			t.Fatalf("list with a malformed store: output %q, error %v; want exit 1", got, err)
+		}
+		if !strings.HasPrefix(got, "gadfly: invalid JSON store gadfly.json: ") {
+			t.Fatalf("list output = %q, want an invalid JSON error", got)
+		}
+	})
+
+	t.Run("succeeds silently for an empty store", func(t *testing.T) {
+		dir := t.TempDir()
+		runCLI := newCLIRunner(bin, dir)
+		writeSource(t, filepath.Join(dir, "gadfly.json"), `{"format":"kib-v1","notes":[]}`)
+
+		got, err := runCLI("list")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != "" {
+			t.Fatalf("list with an empty store: output %q, want no output", got)
+		}
+	})
 
 	t.Run("lists a new annotation as current", func(t *testing.T) {
 		dir := t.TempDir()

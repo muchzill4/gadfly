@@ -11,6 +11,8 @@ import (
 // Keep the on-disk format identifier stable across CLI renames.
 const storeFormat = "kib-v1"
 
+var errStoreMissing = errors.New("notes file not found")
+
 type store struct {
 	Format string `json:"format"`
 	Notes  []note `json:"notes"`
@@ -19,7 +21,7 @@ type store struct {
 func loadStore(path string) (store, error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return store{Format: storeFormat, Notes: []note{}}, nil
+		return store{}, fmt.Errorf("%w: %s", errStoreMissing, path)
 	}
 	if err != nil {
 		return store{}, err
